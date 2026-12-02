@@ -233,9 +233,72 @@
       turnoSelect.required = turnos.length > 0;
     }
 
+    // Solo letras (con tildes y ñ), separadas por un espacio, guion o apostrofe.
+    // Asi se acepta "María José" u "O'Higgins", pero no "Juan2".
+    const SOLO_LETRAS = /^\p{L}+(?:(?: +|['\-])\p{L}+)*$/u;
+
+    // RUT chileno con o sin puntos y guion (12.345.678-5 o 123456785). Se
+    // revisa el digito verificador con el calculo modulo 11.
+    function rutValido(rut) {
+      const partes = rut.replace(/[.\s]/g, '').toUpperCase().match(/^(\d{7,8})-?([\dK])$/);
+      if (!partes) return false;
+      let suma = 0;
+      let factor = 2;
+      for (let i = partes[1].length - 1; i >= 0; i--) {
+        suma += Number(partes[1][i]) * factor;
+        factor = factor === 7 ? 2 : factor + 1;
+      }
+      const resto = 11 - (suma % 11);
+      const dv = resto === 11 ? '0' : resto === 10 ? 'K' : String(resto);
+      return dv === partes[2];
+    }
+
+    // Devuelve el texto del primer error encontrado, o null si todo esta bien.
+    function validar(datos) {
+      if (!rutValido(datos.rut)) return 'El RUT no es válido. Ejemplo: 12.345.678-5';
+      if (!SOLO_LETRAS.test(datos.nombre)) return 'El nombre solo puede tener letras.';
+      if (!SOLO_LETRAS.test(datos.apellido)) return 'El apellido solo puede tener letras.';
+      return null;
+    }
+
+    // Si Windows bloquea la ubicacion, el recuadro rojo lo avisa cuando no
+    // hay otro mensaje que mostrar.
+    let ubicacionBloqueada = false;
+
     function mostrarMensaje(texto) {
+      if (!texto && ubicacionBloqueada) {
+        mostrarAvisoUbicacion();
+        return;
+      }
       mensaje.textContent = texto;
       mensaje.classList.toggle('visible', Boolean(texto));
+    }
+
+    // Texto del aviso con un enlace que abre Configuracion > Ubicacion.
+    function mostrarAvisoUbicacion() {
+      const enlace = document.createElement('a');
+      enlace.href = '#';
+      enlace.textContent = 'Activar ubicación';
+      enlace.addEventListener('click', (event) => {
+        event.preventDefault();
+        window.equipoAPI.abrirUbicacion();
+      });
+      mensaje.replaceChildren(
+        'La ubicación de Windows está desactivada: GeoFlota no puede ver las redes WiFi ni ubicar este equipo. ',
+        enlace
+      );
+      mensaje.classList.add('visible');
+    }
+
+    // Se revisa al abrir y al volver a la ventana (p. ej. desde Configuracion).
+    async function revisarUbicacion() {
+      const antes = ubicacionBloqueada;
+      ubicacionBloqueada = await window.equipoAPI.ubicacionBloqueada();
+      if (ubicacionBloqueada) {
+        if (!mensaje.classList.contains('visible')) mostrarAvisoUbicacion();
+      } else if (antes && mensaje.querySelector('a')) {
+        mostrarMensaje('');
+      }
     }
 
     // Se pide al backend cada vez que se abre (y al volver a la ventana),
@@ -265,7 +328,10 @@
     }
 
     window.addEventListener('focus', cargarAreas);
+    window.addEventListener('focus', revisarUbicacion);
+    revisarUbicacion();
 
+    // Al abrir: primero rellena con lo ya guardado y despues trae las listas.
     window.equipoAPI.cargar().then(async (datos) => {
       guardado = datos;
       if (datos) {
@@ -282,6 +348,7 @@
       await cargarAreas();
     });
 
+    // Al guardar: junta los campos, se los pasa a la app y cierra la ventana.
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       boton.disabled = true;
@@ -298,6 +365,14 @@
       };
       // Sin turno elegido no se manda el campo: el backend no toca el turno.
       if (turnoSelect.value) datos.turno = turnoSelect.value;
+
+      // Si algun campo esta mal, se avisa en el recuadro rojo y no se guarda.
+      const error = validar(datos);
+      if (error) {
+        mostrarMensaje(error);
+        boton.disabled = false;
+        return;
+      }
 
       try {
         await window.equipoAPI.guardar(datos);

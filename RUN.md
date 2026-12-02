@@ -59,8 +59,13 @@ servicio de Windows a nivel sistema); es un build aparte, self-contained.
 cd standalone
 npm install
 cp src/secrets.example.js src/secrets.js   # completar SERVER_URL (nunca se commitea; sin credenciales)
-npm run build:win                          # genera standalone/dist/TesisInventario Setup <version>.exe
+npm run build:win                          # genera standalone/dist/GeoFlota Setup <version> (15 min).exe
+npm run build:win:1min                     # genera standalone/dist/GeoFlota Setup <version> (1 min).exe
+npm run build:win:todos                    # genera los dos
 ```
+
+El intervalo de envio sale de `intervaloMinutos` en `standalone/package.json`
+(15 por defecto); `build:win:1min` lo cambia a 1 solo dentro de ese instalador.
 
 Ese `.exe` es un instalador NSIS normal (Siguiente > Instalar > Finalizar, elige
 carpeta, crea acceso directo y entrada en "Agregar o quitar programas"). Al primer
@@ -95,7 +100,7 @@ primera recoleccion (PowerShell/netsh) arranca recien cuando la ventana ya esta 
 pantalla.
 
 Al desinstalar, el desinstalador borra la entrada de inicio de Windows
-(`electron.app.TesisInventario` en `HKCU\...\Run` y en `StartupApproved\Run`) y
+(`electron.app.GeoFlota` en `HKCU\...\Run` y en `StartupApproved\Run`) y
 los datos locales (cola cifrada, `equipo-info.json`, clave). Ver
 `standalone/build/installer.nsh`.
 

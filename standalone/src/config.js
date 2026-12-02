@@ -6,12 +6,17 @@ const crypto = require('crypto');
 const { app, safeStorage } = require('electron');
 const { SERVER_URL, GOOGLE_GEOLOCATION_API_KEY } = require('./secrets');
 
+// A diferencia del daemon, aqui casi todo va fijo en el codigo: la app se
+// reparte como un .exe y no hay quien configure variables de entorno.
 const RECORDS_PATH = '/api/device-records';
 const EQUIPO_REGISTRO_PATH = '/api/equipos/registro';
 const AREAS_PATH = '/api/areas';
 const TURNOS_PATH = '/api/turnos';
 const ENROLAR_PATH = '/api/equipos/enrolar';
-const COLLECT_INTERVAL_MS = 15 * 60 * 1000;
+// Cada cuantos minutos se manda una lectura. Viene de package.json para poder
+// generar instaladores de 15 y de 1 minuto sin tocar el codigo.
+const { intervaloMinutos } = require('../package.json');
+const COLLECT_INTERVAL_MS = (Number(intervaloMinutos) || 15) * 60 * 1000;
 
 /**
  * DB_ENCRYPTION_KEY no se hardcodea (cifra la cola local de cada instalacion):

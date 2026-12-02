@@ -1,12 +1,15 @@
 {
   "name": "tesis-standalone",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Build de demo: tray + recoleccion en un solo instalador de doble clic, para dejar en un pendrive.",
   "main": "src/main.js",
+  "intervaloMinutos": 15,
   "scripts": {
     "start": "electron .",
-    "build:win": "electron-builder --win nsis"
+    "build:win": "electron-builder --win nsis",
+    "build:win:1min": "electron-builder --win nsis -c.extraMetadata.intervaloMinutos=1 -c.nsis.artifactName=\"${productName} Setup ${version} (1 min).${ext}\"",
+    "build:win:todos": "npm run build:win && npm run build:win:1min"
   },
   "devDependencies": {
     "electron": "^44.3.0",
@@ -14,7 +17,7 @@
   },
   "build": {
     "appId": "cl.empresa.tesisstandalone",
-    "productName": "TesisInventario",
+    "productName": "GeoFlota",
     "files": [
       "src/**/*",
       "assets/**/*",
@@ -29,6 +32,7 @@
       "icon": "assets/icon.png"
     },
     "nsis": {
+      "artifactName": "${productName} Setup ${version} (15 min).${ext}",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

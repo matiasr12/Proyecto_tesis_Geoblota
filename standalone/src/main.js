@@ -1,6 +1,10 @@
 'use strict';
 
-const { app, Tray, Menu, BrowserWindow, ipcMain, net } = require('electron');
+// App todo-en-uno (Electron): junta el daemon y el tray en un solo programa.
+// Muestra el icono en la bandeja, abre el formulario de registro la primera
+// vez y deja corriendo la recoleccion cada 15 minutos.
+
+const { app, Tray, Menu, BrowserWindow, ipcMain, net, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { version } = require('../package.json');
@@ -10,6 +14,12 @@ const { createScheduler } = require('./scheduler');
 const { registerEquipo, enrolarEquipo, fetchAreas, fetchTurnos } = require('./api/client');
 const { markEquipoInfoSent } = require('./equipoRegistration');
 const { getComputerName } = require('./collectors');
+const { ubicacionBloqueada } = require('./ubicacionPermiso');
+
+// Pantalla de Configuracion > Privacidad > Ubicacion de Windows.
+const CONFIG_UBICACION_URL = 'ms-settings:privacy-location';
+// Cada cuanto se revisa el permiso para actualizar el menu del icono.
+const REVISION_UBICACION_MS = 60 * 1000;
 
 const NOTICE_TEXT =
   'Este equipo esta siendo monitoreado para control de inventario de la empresa.';
@@ -28,6 +38,21 @@ let registerWindow = null;
 let config = null;
 let scheduler = null;
 let daemonStatus = { state: null, lastSuccessAt: null, pendingCount: 0, lastError: null };
+let sinUbicacion = false;
+
+function abrirConfigUbicacion() {
+  shell.openExternal(CONFIG_UBICACION_URL);
+}
+
+// Revisa el permiso y, si cambio, actualiza el menu.
+async function revisarUbicacion() {
+  const bloqueada = await ubicacionBloqueada();
+  if (bloqueada !== sinUbicacion) {
+    sinUbicacion = bloqueada;
+    refreshMenu();
+  }
+  return bloqueada;
+}
 
 function equipoInfoPath() {
   return path.join(config.dataDir, 'equipo-info.json');
@@ -46,6 +71,8 @@ function formatTimestamp(iso) {
   return new Date(iso).toLocaleString();
 }
 
+// Arma el menu que aparece al hacer clic en el icono: estado, ultimo envio,
+// pendientes y la opcion de editar el registro.
 function buildMenuTemplate() {
   const connectionLabel = daemonStatus.state
     ? STATE_LABELS[daemonStatus.state] || `Estado desconocido (${daemonStatus.state})`
@@ -58,6 +85,10 @@ function buildMenuTemplate() {
 
   if (daemonStatus.pendingCount > 0) {
     items.push({ label: `Registros pendientes de envio: ${daemonStatus.pendingCount}`, enabled: false });
+  }
+
+  if (sinUbicacion) {
+    items.push({ label: 'Ubicacion de Windows desactivada: clic para activarla', click: abrirConfigUbicacion });
   }
 
   items.push(
@@ -109,7 +140,11 @@ function openRegisterWindow() {
   });
 }
 
+// Los ipcMain.handle son las "puertas" por donde el formulario (register.html)
+// le pide cosas a esta parte de la app: cargar, listar y guardar.
 ipcMain.handle('cargar-equipo-info', () => readEquipoInfo());
+ipcMain.handle('ubicacion-bloqueada', () => revisarUbicacion());
+ipcMain.handle('abrir-ubicacion', () => abrirConfigUbicacion());
 
 /**
  * Primera vez: el equipo pide su token propio al backend, sin que la persona
@@ -183,6 +218,7 @@ app.whenReady().then(() => {
     app.dock.hide();
   }
 
+  // Que la app se abra sola cada vez que se inicia sesion en el equipo.
   app.setLoginItemSettings({ openAtLogin: true });
 
   config = loadConfig();
@@ -191,6 +227,8 @@ app.whenReady().then(() => {
   tray = new Tray(ICON_ONLINE_PATH);
   tray.setToolTip('Seguimiento de ubicacion - control de inventario');
   refreshMenu();
+  revisarUbicacion();
+  setInterval(revisarUbicacion, REVISION_UBICACION_MS);
 
   scheduler = createScheduler({
     config,
