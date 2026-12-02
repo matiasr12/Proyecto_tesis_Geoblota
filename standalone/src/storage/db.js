@@ -27,6 +27,7 @@ class PendingRecordsStore {
     `);
   }
 
+  // Guarda un registro cifrado al final de la cola.
   enqueue(record) {
     const { ciphertext, iv, authTag } = encrypt(record, this.encryptionKey);
     const stmt = this.db.prepare(
@@ -35,6 +36,7 @@ class PendingRecordsStore {
     stmt.run(ciphertext, iv, authTag, new Date().toISOString());
   }
 
+  // Devuelve todos, ya descifrados y del mas antiguo al mas nuevo.
   getAll() {
     const rows = this.db.prepare('SELECT * FROM pending_records ORDER BY id ASC').all();
     return rows.map((row) => ({
@@ -43,6 +45,7 @@ class PendingRecordsStore {
     }));
   }
 
+  // Se llama solo cuando el backend confirmo que los recibio.
   deleteByIds(ids) {
     if (ids.length === 0) return;
     const placeholders = ids.map(() => '?').join(',');

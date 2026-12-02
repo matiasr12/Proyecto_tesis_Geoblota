@@ -1,5 +1,13 @@
 'use strict';
 
+// Todo lo que toca la base de datos (Azure SQL) esta aqui. En resumen:
+// 1. Guarda las lecturas que mandan los equipos.
+// 2. Calcula donde esta cada equipo: primero por los routers que ve, si no
+//    por su IP y, si tampoco, con la ubicacion que dio Windows.
+// 3. Si el equipo quedo fuera de su area abre una alerta (y avisa por
+//    Telegram); cuando vuelve, la cierra.
+// 4. Entrega al panel la lista de equipos con su ultima ubicacion.
+
 const sql = require('mssql');
 const { notificarAlertaAbierta } = require('./telegram');
 
@@ -97,6 +105,8 @@ function buildPoolConfig(config) {
   };
 }
 
+// Una sola conexion compartida (pool) para todo el backend, asi no se abre
+// una nueva en cada request.
 let poolPromise = null;
 
 /** Olvida el pool cacheado (si sigue siendo el mismo) y lo cierra. */
@@ -319,6 +329,8 @@ async function actualizarAlerta(pool, { equipoId, deviceRecordId, bssids, ip, la
   }
 }
 
+// Las funciones que siguen trabajan juntas para el registro del equipo:
+// faena -> area -> persona -> equipo. Si ya existe, se reusa; si no, se crea.
 async function getOrCreateFaenaId(transaction, nombre) {
   const select = new sql.Request(transaction);
   select.input('nombre', sql.NVarChar, nombre);
@@ -518,6 +530,8 @@ async function getEquiposConUltimaUbicacion(config) {
     LEFT JOIN dbo.Turnos t ON t.Id = p.TurnoId
   `);
 
+  // Con la consulta lista, se completa cada fila en JS: en que area dicen
+  // estar sus routers, si hay alerta y si la persona esta en turno.
   const bssidToArea = await getBssidAreaMap(config);
 
   const ahora = new Date();

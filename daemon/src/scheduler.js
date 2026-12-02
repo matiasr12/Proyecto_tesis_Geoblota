@@ -46,11 +46,13 @@ function createScheduler({ config, store, statusFile, logger = console }) {
       return;
     }
 
+    // Se manda lo viejo y lo nuevo en un solo envio.
     const pending = store.getAll();
     const batch = [...pending.map((p) => p.record), snapshot];
 
     try {
       await sendRecords(batch, config);
+      // Llego bien: se vacia la cola.
       store.deleteByIds(pending.map((p) => p.id));
       statusFile.write({
         state: 'online',
@@ -58,6 +60,7 @@ function createScheduler({ config, store, statusFile, logger = console }) {
         pendingCount: 0,
       });
     } catch (error) {
+      // Sin internet o el backend fallo: la lectura nueva se suma a la cola.
       store.enqueue(snapshot);
       statusFile.write({
         state: 'offline',
@@ -67,6 +70,7 @@ function createScheduler({ config, store, statusFile, logger = console }) {
     }
   }
 
+  // La primera lectura se hace al tiro; despues, cada intervalo.
   function start() {
     tick();
     timer = setInterval(tick, config.collectIntervalMs);

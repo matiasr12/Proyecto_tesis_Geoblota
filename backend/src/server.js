@@ -1,11 +1,16 @@
 'use strict';
 
+// Servidor HTTP del backend. Recibe los datos de los equipos y se los
+// entrega al panel web. Abajo de todo esta la tabla de rutas (ROUTES).
+
 const http = require('http');
 const { isAuthorized, deviceTokenFor, getDeviceName } = require('./auth');
 const { insertRecords, upsertEquipoRegistro, getEquiposConUltimaUbicacion, getAreas, getTurnos, pingDb } = require('./db');
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB, de sobra para un lote de registros
 
+// Revisa que una lectura venga con la forma esperada antes de guardarla.
+// Si algo no cuadra, todo el lote se rechaza con 400.
 function isValidRecord(record) {
   return (
     record &&
@@ -30,6 +35,7 @@ function isValidRecord(record) {
   );
 }
 
+// Lo mismo, pero para el formulario de registro del equipo.
 function isValidRegistro(registro) {
   const fields = ['computerName', 'codigoActivo', 'rut', 'nombre', 'apellido', 'faena', 'area'];
   return (
@@ -40,6 +46,8 @@ function isValidRegistro(registro) {
   );
 }
 
+// Junta el cuerpo del request y lo convierte a JSON. Si es muy grande o no
+// es JSON, responde el error aca mismo y devuelve null.
 function readBody(req, res) {
   return new Promise((resolve) => {
     let body = '';
@@ -69,6 +77,8 @@ function readBody(req, res) {
   });
 }
 
+// Cada equipo manda aqui sus lecturas cada 15 minutos (o las que tenia
+// guardadas si estuvo sin internet).
 async function handleDeviceRecords(req, res) {
   const payload = await readBody(req, res);
   if (payload === null) return;
@@ -92,6 +102,7 @@ async function handleDeviceRecords(req, res) {
   }
 }
 
+// Guarda (o actualiza) quien es el responsable del equipo y en que area va.
 async function handleEquipoRegistro(req, res) {
   const payload = await readBody(req, res);
   if (payload === null) return;
@@ -115,6 +126,7 @@ async function handleEquipoRegistro(req, res) {
   }
 }
 
+// Lo usa el panel para pintar el mapa: cada equipo con su ultima ubicacion.
 async function handleListEquipos(req, res) {
   const inicio = Date.now();
   try {
@@ -127,6 +139,7 @@ async function handleListEquipos(req, res) {
   }
 }
 
+// Listas para los desplegables del formulario de registro.
 async function handleListAreas(req, res) {
   try {
     const areas = await getAreas(req.config);
@@ -215,6 +228,8 @@ const ROUTES = {
 };
 
 /** Devuelve el status de rechazo, o null si el request puede seguir. */
+// Orden de revision: publica pasa; si trae la llave del panel, pasa (menos
+// en rutas de equipo); si no, se prueba como token de equipo.
 function autorizar(req, permiso, config) {
   if (permiso === 'public') return null;
   if (isAuthorized(req, config.jwtSecret)) return permiso === 'device' ? 403 : null;
@@ -245,6 +260,7 @@ function createServer(config) {
       return;
     }
 
+    // Busca la ruta, revisa el permiso y recien ahi llama al handler.
     const route = ROUTES[req.method] && ROUTES[req.method][req.url];
     if (!route) {
       res.writeHead(404).end();

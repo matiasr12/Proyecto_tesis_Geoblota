@@ -1,5 +1,8 @@
 'use strict';
 
+// Lista los routers WiFi que el equipo ve alrededor (aunque no este
+// conectado a ellos). Es el dato mas importante para saber donde esta.
+
 const { execFile } = require('child_process');
 
 const EXEC_TIMEOUT_MS = 8000;
@@ -39,6 +42,8 @@ function parseWindowsNetworks(text) {
   const byBssid = new Map();
   let currentBssid = null;
 
+  // Se lee linea por linea: al ver una MAC se recuerda, y el siguiente "%"
+  // que aparezca es su senal.
   for (const line of lines) {
     const macMatch = line.match(MAC_PATTERN);
     if (macMatch) {

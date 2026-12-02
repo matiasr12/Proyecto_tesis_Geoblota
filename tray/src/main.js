@@ -1,5 +1,9 @@
 'use strict';
 
+// Icono de la bandeja que acompana al daemon. No recolecta nada: solo lee
+// el status.json que escribe el daemon y lo muestra, y guarda el formulario
+// de registro en equipo-info.json para que el daemon lo envie.
+
 const { app, Tray, Menu, BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -121,6 +125,7 @@ function openRegisterWindow() {
 
 ipcMain.handle('cargar-equipo-info', () => readEquipoInfo());
 
+// Solo deja el archivo con sent: false; el daemon lo manda en su proximo turno.
 ipcMain.handle('guardar-equipo-info', (event, datos) => {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(equipoInfoPath, JSON.stringify({ ...datos, sent: false }, null, 2), 'utf8');
@@ -142,6 +147,7 @@ app.whenReady().then(() => {
   tray = new Tray(ICON_ONLINE_PATH);
   tray.setToolTip('Seguimiento de ubicacion - control de inventario');
 
+  // Cada 15 segundos vuelve a leer el estado y actualiza el menu y el icono.
   refreshMenu();
   setInterval(refreshMenu, STATUS_POLL_MS);
 

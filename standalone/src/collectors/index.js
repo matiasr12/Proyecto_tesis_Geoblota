@@ -21,6 +21,7 @@ const { resolveWindowsLocation } = require('./windowsLocation');
  * @returns {Promise<{computerName: string, bssids: {bssid: string, dBm: number|null}[], ip: string|null, connectionType: string, latitud: number|null, longitud: number|null, precisionMetros: number|null, timestamp: string}>}
  */
 async function collectSnapshot(config) {
+  // Estas cuatro cosas no dependen entre si, asi que se piden a la vez.
   const [nameInfo, accessPoints, ip, connectionType] = await Promise.all([
     getComputerName(),
     getNearbyAccessPoints(),

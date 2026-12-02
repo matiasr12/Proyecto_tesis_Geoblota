@@ -13,6 +13,7 @@ function getEquipoInfoPath(dataDir) {
   return path.join(dataDir, 'equipo-info.json');
 }
 
+// Si el archivo no existe o ya se envio, devuelve null (no hay nada que hacer).
 function readPendingEquipoInfo(dataDir) {
   try {
     const data = JSON.parse(fs.readFileSync(getEquipoInfoPath(dataDir), 'utf8'));

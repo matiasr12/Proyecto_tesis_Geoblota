@@ -2,9 +2,14 @@
 
 const crypto = require('crypto');
 
+// Cifra y descifra los registros que esperan en la cola local, para que
+// nadie pueda leerlos abriendo el archivo en el disco.
+
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 
+// Cada registro usa un IV nuevo al azar. El authTag sirve para detectar si
+// alguien modifico el dato cifrado.
 function encrypt(plainObject, key) {
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);

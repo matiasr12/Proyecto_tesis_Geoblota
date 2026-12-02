@@ -16,6 +16,7 @@ function execFileAsync(command, args) {
   });
 }
 
+// Traduce el nombre tecnico que da Windows a algo legible.
 const MEDIA_TYPE_MAP = {
   'Native 802.11': 'wifi',
   '802.3': 'ethernet',
@@ -36,6 +37,8 @@ async function getConnectionType() {
   }
 
   try {
+    // Busca la ruta hacia internet con menor costo y pregunta de que tipo es
+    // su adaptador.
     const stdout = await execFileAsync('powershell', [
       '-NoProfile',
       '-NonInteractive',

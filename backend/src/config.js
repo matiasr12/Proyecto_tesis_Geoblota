@@ -1,5 +1,7 @@
 'use strict';
 
+// Si falta una variable obligatoria, el backend no arranca. Es mejor que
+// caerse despues con un error raro al conectar a la base.
 function required(name) {
   const value = process.env[name];
   if (!value) {

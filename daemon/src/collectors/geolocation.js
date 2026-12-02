@@ -16,6 +16,7 @@ const GEOLOCATION_TIMEOUT_MS = 8000;
 async function resolveLocation(accessPoints, apiKey) {
   if (!apiKey || !accessPoints || accessPoints.length === 0) return null;
 
+  // Google pide la MAC de cada router y, si se sabe, la fuerza de la senal.
   const wifiAccessPoints = accessPoints
     .filter((ap) => ap.bssid)
     .map((ap) => (ap.dBm == null ? { macAddress: ap.bssid } : { macAddress: ap.bssid, signalStrength: ap.dBm }));

@@ -10,9 +10,12 @@ const TIMEOUT_MS = 10 * 1000;
 // poligono): solo se avisa la primera de cada ventana.
 const VENTANA_ANTISPAM_MS = 5 * 60 * 1000;
 
+// Recuerda en memoria cuando se aviso por ultima vez de cada equipo. Se
+// pierde al reiniciar el backend, y eso no es problema.
 const ultimoAvisoPorEquipo = new Map();
 let advertido = false;
 
+// El mensaje va en HTML, asi que un nombre con "<" o "&" podria romperlo.
 function escaparHtml(valor) {
   return String(valor ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -29,6 +32,7 @@ function formatearFecha(fecha) {
   return `${partes.day}-${partes.month}-${partes.year} ${partes.hour}:${partes.minute}`;
 }
 
+// Arma el texto que llega al chat: equipo, persona, area y hora.
 function armarMensaje({ computerName, nombre, apellido, areaAsignada, areaDetectada, fechaInicio }) {
   const persona = [nombre, apellido].filter(Boolean).join(' ').trim() || 'Sin asignar';
   const fueraDe = [areaAsignada || 'Sin área', areaDetectada].filter(Boolean).join(' / ');

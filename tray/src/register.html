@@ -178,6 +178,7 @@
     const mensaje = document.getElementById('mensaje');
     const boton = document.getElementById('guardar');
 
+    // Si el equipo ya se registro antes, rellena el formulario con esos datos.
     window.equipoAPI.cargar().then((datos) => {
       if (!datos) return;
       for (const campo of ['faena', 'area', 'rut', 'nombre', 'apellido', 'codigoActivo']) {
@@ -185,6 +186,7 @@
       }
     });
 
+    // Al guardar: junta los campos, se los pasa a la app y cierra la ventana.
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       boton.disabled = true;

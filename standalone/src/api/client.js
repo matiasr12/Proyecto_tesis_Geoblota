@@ -1,5 +1,8 @@
 'use strict';
 
+// Todas las llamadas de la app al backend: enrolarse, mandar lecturas,
+// registrar el equipo, pedir las listas del formulario y ver si esta vivo.
+
 // Con la base serverless "despertando" el backend puede tardar mas de 10 s en
 // responder; si la app corta antes, cree que fallo y reenvia lo que el
 // servidor ya guardo.

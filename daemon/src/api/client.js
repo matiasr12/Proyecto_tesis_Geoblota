@@ -1,5 +1,8 @@
 'use strict';
 
+// Las dos llamadas que el daemon hace al backend. Si el servidor no
+// contesta en 10 segundos, se da por fallido y se reintenta en el proximo turno.
+
 const REQUEST_TIMEOUT_MS = 10000;
 
 /**

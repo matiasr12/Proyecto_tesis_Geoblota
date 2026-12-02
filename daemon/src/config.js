@@ -11,6 +11,7 @@ function required(name) {
   return value;
 }
 
+// Carpeta donde el daemon guarda su cola y su estado, segun el sistema.
 function getDefaultDataDir() {
   if (process.platform === 'win32') {
     const base = process.env.PROGRAMDATA || 'C:\\ProgramData';

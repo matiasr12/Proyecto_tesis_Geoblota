@@ -130,6 +130,7 @@ function createScheduler({ config, store, onStatus, hayRed = () => true, asegura
     }
   }
 
+  // El ciclo normal cada 15 min: leer, mandar todo y, si falla, encolar.
   async function tick() {
     await trySendPendingEquipoInfo(config, config.dataDir, logger);
 
@@ -172,6 +173,8 @@ function createScheduler({ config, store, onStatus, hayRed = () => true, asegura
     return enOrden(tick);
   }
 
+  // Tres relojes: la lectura cada 15 min, revisar la red cada 10 s y
+  // preguntar al backend cada 1 min.
   function start() {
     enOrden(tick);
     timer = setInterval(() => enOrden(tick), config.collectIntervalMs);

@@ -9,6 +9,8 @@ const WATCHER_MAX_WAIT_SECONDS = 10;
 // ubicacion del sistema: internamente usa la base de datos de posicionamiento
 // WiFi de Microsoft (o GPS si el equipo lo tiene), la misma que usa cualquier
 // app de Windows con permiso de ubicacion. No requiere API key ni cuenta.
+// El script espera hasta 10 segundos a que Windows tenga una posicion y la
+// imprime como "lat|lon|precision", o "NULL" si no pudo.
 const PS_SCRIPT = `
 Add-Type -AssemblyName System.Device
 $watcher = New-Object System.Device.Location.GeoCoordinateWatcher

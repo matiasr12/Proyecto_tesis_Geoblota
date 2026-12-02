@@ -1,5 +1,7 @@
 'use strict';
 
+// Punto de entrada del backend: lee la configuracion y levanta el servidor.
+
 const { loadConfig } = require('./config');
 const { createServer } = require('./server');
 

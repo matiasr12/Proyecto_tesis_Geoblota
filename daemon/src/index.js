@@ -1,5 +1,8 @@
 'use strict';
 
+// Arranque del daemon (el servicio que corre de fondo en cada notebook, sin
+// ventanas). Prepara la configuracion, la cola local y el reloj de 15 minutos.
+
 const fs = require('fs');
 const path = require('path');
 const { readEnvFile } = require('../scripts/lib/readEnvFile');
@@ -36,6 +39,8 @@ function main() {
   scheduler.start();
   console.log(`Daemon iniciado. Intervalo: ${config.collectIntervalMs}ms. Datos en: ${config.dataDir}`);
 
+  // Al apagar el servicio se detiene el reloj y se cierra la base local
+  // ordenadamente.
   const shutdown = () => {
     scheduler.stop();
     store.close();

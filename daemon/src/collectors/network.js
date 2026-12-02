@@ -27,6 +27,7 @@ function getLocalIp() {
     return null;
   }
 
+  // Las tarjetas virtuales quedan al final; se usa la primera de la lista.
   candidates.sort((a, b) => {
     const aVirtual = VIRTUAL_ADAPTER_HINTS.test(a.name) ? 1 : 0;
     const bVirtual = VIRTUAL_ADAPTER_HINTS.test(b.name) ? 1 : 0;

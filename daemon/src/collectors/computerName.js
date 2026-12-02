@@ -1,5 +1,8 @@
 'use strict';
 
+// Averigua el nombre del equipo. Es el "carnet" con el que se identifica
+// ante el backend, asi que si esta en un dominio se usa el nombre completo.
+
 const os = require('os');
 const { execFile } = require('child_process');
 
@@ -17,6 +20,7 @@ function execFileAsync(command, args) {
   });
 }
 
+// En Windows se le pregunta a PowerShell el nombre y si esta unido a un dominio.
 async function getWindowsComputerName() {
   const stdout = await execFileAsync('powershell', [
     '-NoProfile',

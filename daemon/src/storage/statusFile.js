@@ -35,6 +35,7 @@ class StatusFile {
       version: this.version,
       updatedAt: new Date().toISOString(),
     };
+    // Primero se escribe un archivo temporal y despues se renombra.
     fs.writeFileSync(this.tmpPath, JSON.stringify(payload, null, 2), 'utf8');
     fs.renameSync(this.tmpPath, this.filePath);
   }
