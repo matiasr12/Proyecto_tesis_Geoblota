@@ -35,12 +35,12 @@ function formatearFecha(fecha) {
 // Arma el texto que llega al chat: equipo, persona, area y hora.
 function armarMensaje({ computerName, nombre, apellido, areaAsignada, areaDetectada, fechaInicio }) {
   const persona = [nombre, apellido].filter(Boolean).join(' ').trim() || 'Sin asignar';
-  const fueraDe = [areaAsignada || 'Sin área', areaDetectada].filter(Boolean).join(' / ');
   return [
     '🚨 <b>Alerta GeoFlota</b>',
     `💻 <b>${escaparHtml(computerName)}</b>`,
     `👤 ${escaparHtml(persona)}`,
-    `📍 Fuera de: ${escaparHtml(fueraDe)}`,
+    `📍 Área asignada: ${escaparHtml(areaAsignada || 'Sin área')}`,
+    `📡 Detectado en: ${escaparHtml(areaDetectada || 'Fuera de todas las áreas')}`,
     `🕐 ${formatearFecha(fechaInicio)}`,
     `🔗 <a href="${PANEL_ALERTAS_URL}">Ver en el panel</a>`,
   ].join('\n');

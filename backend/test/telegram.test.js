@@ -45,7 +45,8 @@ test('arma el mensaje con HTML escapado y hora de Chile', async () => {
   assert.strictEqual(body.disable_web_page_preview, true);
   assert.match(body.text, /💻 <b>PC-&lt;A&amp;B&gt;<\/b>/);
   assert.match(body.text, /👤 Matias Reinoso/);
-  assert.match(body.text, /📍 Fuera de: Garita \/ Dormitorios/);
+  assert.match(body.text, /📍 Área asignada: Garita\n/);
+  assert.match(body.text, /📡 Detectado en: Dormitorios\n/);
   assert.match(body.text, /🕐 29-10-2026 10:44/); // UTC-3 en octubre
   assert.match(body.text, /<a href="https:\/\/geoflota-panel-.*\/alerts">Ver en el panel<\/a>/);
 });
@@ -54,7 +55,8 @@ test('sin personal asignado dice "Sin asignar"', async () => {
   const llamadas = simularFetch();
   await notificarAlertaAbierta(datos(2, { nombre: null, apellido: null, areaDetectada: null }), CONFIG);
   assert.match(llamadas[0].body.text, /👤 Sin asignar/);
-  assert.match(llamadas[0].body.text, /📍 Fuera de: Garita\n/);
+  assert.match(llamadas[0].body.text, /📍 Área asignada: Garita\n/);
+  assert.match(llamadas[0].body.text, /📡 Detectado en: Fuera de todas las áreas\n/);
 });
 
 test('antispam: el mismo equipo en menos de 5 min avisa una sola vez', async () => {

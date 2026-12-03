@@ -247,6 +247,8 @@ async function insertRecords(config, records) {
  * Historial de geocerca en dbo.Alertas, evaluado con cada lectura que llega
  * (en orden, asi las lecturas encoladas sin internet tambien cuentan):
  * - fuera del poligono del area asignada y sin alerta abierta -> abre una;
+ * - sigue fuera pero en otra area que al abrir la alerta -> cierra esa y
+ *   abre una nueva (vuelve a avisar);
  * - dentro y con una alerta abierta -> la cierra.
  * Sin area, sin poligono o sin ubicacion no se puede decidir: no hace nada.
  * La ubicacion es la de los routers conocidos si la lectura ve alguno (ver
@@ -290,6 +292,52 @@ async function actualizarAlerta(pool, { equipoId, deviceRecordId, bssids, ip, la
     JOIN dbo.Areas a ON a.Id = p.AreaId
     WHERE e.Id = @equipoId;
 
+    -- Area detectada = la del poligono donde cae el punto (NULL si ninguna).
+    DECLARE @areaDetId INT, @areaDetPrev INT, @alertaRecordId INT;
+    IF @lat IS NOT NULL AND @lon IS NOT NULL
+      SELECT TOP 1 @areaDetId = ad.Id
+      FROM dbo.Areas ad
+      WHERE ad.Poligono IS NOT NULL
+        AND ad.Poligono.STContains(geography::Point(@lat, @lon, 4326)) = 1
+      ORDER BY ad.Id;
+
+    -- Sigue fuera pero cambio de area (p. ej. de Casa de vidrio a
+    -- Dormitorios): se cierra la alerta abierta para abrir una nueva y avisar
+    -- de nuevo. El area anterior se calcula igual, con la lectura que abrio
+    -- la alerta.
+    IF @dentro = 0
+    BEGIN
+      SELECT TOP 1 @alertaRecordId = DeviceRecordId
+      FROM dbo.Alertas
+      WHERE EquipoId = @equipoId AND Estado <> 'cerrada'
+      ORDER BY FechaInicio DESC;
+
+      IF @alertaRecordId IS NOT NULL
+      BEGIN
+        DECLARE @pBssids NVARCHAR(MAX), @pIp NVARCHAR(45), @pLat FLOAT, @pLon FLOAT;
+        DECLARE @pLatR FLOAT, @pLonR FLOAT, @pLatI FLOAT, @pLonI FLOAT;
+        SELECT @pBssids = Bssids, @pIp = Ip, @pLat = Latitud, @pLon = Longitud
+        FROM dbo.DeviceRecords WHERE Id = @alertaRecordId;
+        SELECT @pLatR = r.latitud, @pLonR = r.longitud
+        FROM (${UBICACION_POR_ROUTERS_SQL('@pBssids')}) r;
+        SELECT @pLatI = i.latitud, @pLonI = i.longitud
+        FROM (${UBICACION_POR_IP_SQL('@pIp')}) i;
+        SET @pLat = COALESCE(@pLatR, @pLatI, @pLat);
+        SET @pLon = COALESCE(@pLonR, @pLonI, @pLon);
+        IF @pLat IS NOT NULL AND @pLon IS NOT NULL
+          SELECT TOP 1 @areaDetPrev = ad.Id
+          FROM dbo.Areas ad
+          WHERE ad.Poligono IS NOT NULL
+            AND ad.Poligono.STContains(geography::Point(@pLat, @pLon, 4326)) = 1
+          ORDER BY ad.Id;
+
+        IF ISNULL(@areaDetId, -1) <> ISNULL(@areaDetPrev, -1)
+          UPDATE dbo.Alertas
+          SET Estado = 'cerrada', FechaCierre = @fecha
+          WHERE EquipoId = @equipoId AND Estado <> 'cerrada';
+      END
+    END
+
     IF @dentro = 0 AND NOT EXISTS (
       SELECT 1 FROM dbo.Alertas WHERE EquipoId = @equipoId AND Estado <> 'cerrada'
     )
@@ -303,18 +351,15 @@ async function actualizarAlerta(pool, { equipoId, deviceRecordId, bssids, ip, la
       SET Estado = 'cerrada', FechaCierre = @fecha
       WHERE EquipoId = @equipoId AND Estado <> 'cerrada';
 
-    -- Solo al abrir: datos para el aviso. Area detectada = la del primer
-    -- router conocido que ve la lectura (puede no haber ninguno).
+    -- Solo al abrir: datos para el aviso. Area detectada = la del poligono
+    -- donde cae el punto estimado (NULL si no cae en ninguna area).
     IF @abierta = 1
       SELECT
         e.ComputerName AS computerName,
         p.Nombre AS nombre,
         p.Apellido AS apellido,
         a.Nombre AS areaAsignada,
-        (SELECT TOP 1 ad.Nombre
-         FROM (${ROUTERS_DE_LECTURA_SQL('@bssids')}) j
-         JOIN dbo.BssidsArea ba ON ba.Bssid = j.bssid
-         JOIN dbo.Areas ad ON ad.Id = ba.AreaId) AS areaDetectada
+        (SELECT Nombre FROM dbo.Areas WHERE Id = @areaDetId) AS areaDetectada
       FROM dbo.Equipos e
       LEFT JOIN dbo.Personal p ON p.Id = e.PersonalId
       LEFT JOIN dbo.Areas a ON a.Id = @areaId
