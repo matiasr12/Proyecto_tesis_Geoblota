@@ -11,10 +11,17 @@ const { version } = require('../package.json');
 const { loadConfig, guardarTokenEquipo } = require('./config');
 const { PendingRecordsStore } = require('./storage/db');
 const { createScheduler } = require('./scheduler');
-const { registerEquipo, enrolarEquipo, fetchAreas, fetchTurnos } = require('./api/client');
+const { registerEquipo, enrolarEquipo, fetchAreas, fetchTurnos, fetchMisDatos, enviarSolicitud } = require('./api/client');
 const { markEquipoInfoSent } = require('./equipoRegistration');
 const { getComputerName } = require('./collectors');
 const { ubicacionBloqueada } = require('./ubicacionPermiso');
+
+// Menos RAM: la app solo tiene un icono y un formulario simple, no necesita
+// la tarjeta de video. Sin aceleracion y con GPU y red dentro del proceso
+// principal, Electron corre en 1 proceso en vez de 3 (~80 MB -> ~35 MB).
+app.disableHardwareAcceleration();
+app.commandLine.appendSwitch('in-process-gpu');
+app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 
 // Pantalla de Configuracion > Privacidad > Ubicacion de Windows.
 const CONFIG_UBICACION_URL = 'ms-settings:privacy-location';
@@ -35,6 +42,7 @@ const ICON_OFFLINE_PATH = path.join(__dirname, '..', 'assets', 'tray-icon-offlin
 
 let tray = null;
 let registerWindow = null;
+let solicitudWindow = null;
 let config = null;
 let scheduler = null;
 let daemonStatus = { state: null, lastSuccessAt: null, pendingCount: 0, lastError: null };
@@ -94,7 +102,11 @@ function buildMenuTemplate() {
   items.push(
     { label: `Version: ${version}`, enabled: false },
     { type: 'separator' },
-    { label: 'Registrar/editar equipo...', click: openRegisterWindow },
+    // Los datos se registran una sola vez, al instalar. Despues el usuario
+    // solo puede pedir un cambio; lo aprueba el admin en el panel.
+    readEquipoInfo()
+      ? { label: 'Solicitar cambio de datos...', click: openSolicitudWindow }
+      : { label: 'Registrar equipo...', click: openRegisterWindow },
     { type: 'separator' },
     { label: NOTICE_TEXT, enabled: false }
   );
@@ -137,6 +149,35 @@ function openRegisterWindow() {
   registerWindow.loadFile(path.join(__dirname, 'register.html'));
   registerWindow.on('closed', () => {
     registerWindow = null;
+  });
+}
+
+/**
+ * Ventana para pedir un cambio de area, turno o nombre. No cambia nada: deja
+ * una solicitud en el panel (seccion Solicitudes) para que la revise el admin.
+ */
+function openSolicitudWindow() {
+  if (solicitudWindow) {
+    solicitudWindow.focus();
+    return;
+  }
+
+  solicitudWindow = new BrowserWindow({
+    width: 470,
+    height: 800,
+    resizable: false,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'solicitudPreload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  solicitudWindow.once('ready-to-show', () => solicitudWindow.show());
+  solicitudWindow.loadFile(path.join(__dirname, 'solicitud.html'));
+  solicitudWindow.on('closed', () => {
+    solicitudWindow = null;
   });
 }
 
@@ -186,18 +227,51 @@ ipcMain.handle('guardar-equipo-info', async (event, datos) => {
   // Si falla (sin internet, backend caido), no pasa nada: el scheduler
   // reintenta solo en el siguiente tick porque el archivo sigue sin marcarse
   // como enviado.
+  let yaRegistrado = false;
   try {
     await asegurarToken();
     const { computerName } = await getComputerName();
-    await registerEquipo({ ...datos, computerName }, config);
+    yaRegistrado = (await registerEquipo({ ...datos, computerName }, config)) === 'ya-registrado';
     markEquipoInfoSent(config.dataDir, datos);
   } catch {
     // reintenta el scheduler
   }
   // Manda de inmediato lo que quedo en cola mientras no habia token.
   if (scheduler) scheduler.enviarAhora();
+  refreshMenu();
 
-  return true;
+  return { yaRegistrado };
+});
+
+/**
+ * Datos actuales del equipo en el servidor para la ventana de solicitud.
+ * { datos } si respondio; { error: 'sin-registro' } si el servidor no conoce
+ * el equipo; { error: 'sin-conexion' } si no hubo respuesta.
+ */
+ipcMain.handle('mis-datos', async () => {
+  try {
+    await asegurarToken();
+    const [datos, areas, turnos] = await Promise.all([
+      fetchMisDatos(config),
+      fetchAreas(config).catch(() => []),
+      fetchTurnos(config).catch(() => []),
+    ]);
+    return { datos, areas, turnos };
+  } catch (error) {
+    return { error: error.status === 404 ? 'sin-registro' : 'sin-conexion' };
+  }
+});
+
+ipcMain.handle('enviar-solicitud', async (event, solicitud) => {
+  try {
+    await asegurarToken();
+    await enviarSolicitud(solicitud, config);
+    return { ok: true };
+  } catch (error) {
+    if (error.status === 409) return { error: 'pendiente' };
+    if (error.status === 400) return { error: 'invalida' };
+    return { error: 'sin-conexion' };
+  }
 });
 
 // Una sola instancia: si se abre otra (inicio automatico + clic del usuario),

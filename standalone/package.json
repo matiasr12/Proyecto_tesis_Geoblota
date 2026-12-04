@@ -1,6 +1,6 @@
 {
   "name": "tesis-standalone",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Build de demo: tray + recoleccion en un solo instalador de doble clic, para dejar en un pendrive.",
   "main": "src/main.js",

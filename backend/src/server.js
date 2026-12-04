@@ -5,7 +5,10 @@
 
 const http = require('http');
 const { isAuthorized, deviceTokenFor, getDeviceName } = require('./auth');
-const { insertRecords, upsertEquipoRegistro, getEquiposConUltimaUbicacion, getAreas, getTurnos, pingDb } = require('./db');
+const {
+  insertRecords, upsertEquipoRegistro, getDatosEquipo, crearSolicitudCambio,
+  getEquiposConUltimaUbicacion, getAreas, getTurnos, pingDb,
+} = require('./db');
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB, de sobra para un lote de registros
 
@@ -121,7 +124,72 @@ async function handleEquipoRegistro(req, res) {
     await upsertEquipoRegistro(req.config, payload);
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
   } catch (err) {
+    // Ya registrado: los cambios los hace el admin en el panel.
+    if (err.code === 'YA_REGISTRADO') {
+      res.writeHead(409).end();
+      return;
+    }
     console.error('[backend] error al registrar equipo:', err.message);
+    res.writeHead(500).end();
+  }
+}
+
+// Datos actuales del equipo, para la ventana de solicitud de cambio de la app.
+async function handleMisDatos(req, res) {
+  try {
+    const datos = await getDatosEquipo(req.config, req.equipo);
+    if (!datos) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(datos));
+  } catch (err) {
+    console.error('[backend] error al leer datos del equipo:', err.message);
+    res.writeHead(500).end();
+  }
+}
+
+const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CAMPOS_CAMBIO = ['area', 'turno', 'nombre', 'apellido'];
+const textoValido = (valor, max) => typeof valor === 'string' && valor.trim().length > 0 && valor.length <= max;
+
+function isValidSolicitud(s) {
+  if (!s || !textoValido(s.correo, 256) || !CORREO_VALIDO.test(s.correo)) return false;
+  if (!textoValido(s.motivo, 500)) return false;
+  if (!s.cambios || typeof s.cambios !== 'object' || Array.isArray(s.cambios)) return false;
+  const campos = Object.keys(s.cambios);
+  return campos.length > 0 && campos.every((c) => CAMPOS_CAMBIO.includes(c) && textoValido(s.cambios[c], 100));
+}
+
+// Solicitud de cambio de datos que manda el usuario desde la app. Queda en
+// la seccion Solicitudes del panel para que el admin la revise.
+async function handleSolicitud(req, res) {
+  const payload = await readBody(req, res);
+  if (payload === null) return;
+
+  if (!isValidSolicitud(payload)) {
+    res.writeHead(400).end();
+    return;
+  }
+
+  try {
+    await crearSolicitudCambio(req.config, {
+      computerName: req.equipo,
+      correo: payload.correo.trim(),
+      cambios: Object.fromEntries(Object.entries(payload.cambios).map(([c, v]) => [c, v.trim()])),
+      motivo: payload.motivo.trim(),
+    });
+    res.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
+  } catch (err) {
+    if (err.code === 'SOLICITUD_PENDIENTE') {
+      res.writeHead(409).end();
+      return;
+    }
+    if (err.code === 'SIN_REGISTRO') {
+      res.writeHead(404).end();
+      return;
+    }
+    console.error('[backend] error al guardar solicitud:', err.message);
     res.writeHead(500).end();
   }
 }
@@ -217,6 +285,7 @@ const ROUTES = {
     '/api/equipos/enrolar': { handler: handleEnrolar, permiso: 'public' },
     '/api/device-records': { handler: handleDeviceRecords, permiso: 'device' },
     '/api/equipos/registro': { handler: handleEquipoRegistro, permiso: 'device' },
+    '/api/equipos/solicitud': { handler: handleSolicitud, permiso: 'device' },
   },
   GET: {
     '/api/salud': { handler: handleSalud, permiso: 'public' },
@@ -224,6 +293,7 @@ const ROUTES = {
     '/api/equipos': { handler: handleListEquipos, permiso: 'admin' },
     '/api/areas': { handler: handleListAreas, permiso: 'catalog' },
     '/api/turnos': { handler: handleListTurnos, permiso: 'catalog' },
+    '/api/equipos/mis-datos': { handler: handleMisDatos, permiso: 'device' },
   },
 };
 

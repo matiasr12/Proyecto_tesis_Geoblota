@@ -29,7 +29,9 @@ async function enviarJson(url, cuerpo, headers) {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!response.ok) {
-    throw new Error(`El servidor respondio ${response.status} ${response.statusText}`);
+    const error = new Error(`El servidor respondio ${response.status} ${response.statusText}`);
+    error.status = response.status;
+    throw error;
   }
   return response;
 }
@@ -76,18 +78,37 @@ async function enrolarEquipo({ computerName }, config) {
 
 /**
  * Manda el registro de Faena/Area/Persona/Equipo. Se llama una sola vez
- * (el scheduler no reintenta si ya se marco como enviado).
+ * (el scheduler no reintenta si ya se marco como enviado). Devuelve
+ * 'ya-registrado' si el servidor ya tenia el equipo registrado (409): los
+ * cambios los hace el admin, asi que no se reintenta.
  */
 async function registerEquipo(equipoInfo, config) {
-  await enviarJson(`${config.serverUrl}${config.equipoRegistroPath}`, equipoInfo, tokenEquipo(config));
+  try {
+    await enviarJson(`${config.serverUrl}${config.equipoRegistroPath}`, equipoInfo, tokenEquipo(config));
+  } catch (error) {
+    if (error.status === 409) return 'ya-registrado';
+    throw error;
+  }
   return true;
+}
+
+/** Datos actuales del equipo en el servidor (para la ventana de solicitud). */
+async function fetchMisDatos(config) {
+  return pedirLista(`${config.serverUrl}/api/equipos/mis-datos`, config);
+}
+
+/** Solicitud de cambio de datos: { correo, cambios, motivo }. */
+async function enviarSolicitud(solicitud, config) {
+  await enviarJson(`${config.serverUrl}/api/equipos/solicitud`, solicitud, tokenEquipo(config));
 }
 
 /** Las listas del formulario se piden con el token del equipo. */
 async function pedirLista(url, config) {
   const response = await fetch(url, { headers: tokenEquipo(config), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!response.ok) {
-    throw new Error(`El servidor respondio ${response.status} ${response.statusText}`);
+    const error = new Error(`El servidor respondio ${response.status} ${response.statusText}`);
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }
@@ -110,4 +131,6 @@ async function fetchTurnos(config) {
   return turnos;
 }
 
-module.exports = { sendRecords, registerEquipo, enrolarEquipo, fetchAreas, fetchTurnos, checkServer };
+module.exports = {
+  sendRecords, registerEquipo, enrolarEquipo, fetchAreas, fetchTurnos, fetchMisDatos, enviarSolicitud, checkServer,
+};

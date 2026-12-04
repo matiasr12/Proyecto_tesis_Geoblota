@@ -375,7 +375,13 @@
       }
 
       try {
-        await window.equipoAPI.guardar(datos);
+        const resultado = await window.equipoAPI.guardar(datos);
+        // Reinstalacion de un equipo que ya estaba registrado: no se cambia
+        // nada, se le indica como pedir el cambio.
+        if (resultado && resultado.yaRegistrado) {
+          mostrarMensaje('Este equipo ya estaba registrado y sus datos no se cambiaron. Si necesitas corregirlos, usa "Solicitar cambio de datos..." en el menú del ícono de GeoFlota.');
+          return;
+        }
         window.close();
       } catch (error) {
         mensaje.textContent = 'No se pudo guardar: ' + error.message;

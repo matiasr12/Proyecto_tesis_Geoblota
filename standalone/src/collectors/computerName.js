@@ -83,13 +83,20 @@ async function getMacComputerName() {
  * Si el equipo no esta unido a un dominio o la consulta falla, cae a os.hostname().
  * @returns {Promise<{computerName: string, domain: string|null, partOfDomain: boolean, source: 'ad'|'hostname-fallback'}>}
  */
+// El nombre no cambia mientras la app corre (cambiarlo exige reiniciar):
+// se consulta una vez y no se abre un PowerShell en cada lectura.
+let nombreGuardado = null;
+
 async function getComputerName() {
+  if (nombreGuardado) return nombreGuardado;
   try {
     if (process.platform === 'win32') {
-      return await getWindowsComputerName();
+      nombreGuardado = await getWindowsComputerName();
+      return nombreGuardado;
     }
     if (process.platform === 'darwin') {
-      return await getMacComputerName();
+      nombreGuardado = await getMacComputerName();
+      return nombreGuardado;
     }
   } catch {
     // Cualquier fallo en la consulta cae al fallback de abajo.

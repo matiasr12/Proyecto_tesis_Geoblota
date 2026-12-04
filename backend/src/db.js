@@ -498,6 +498,19 @@ async function upsertEquipoRegistro(config, { computerName, codigoActivo, rut, n
   await transaction.begin();
 
   try {
+    // Los datos se registran una sola vez, al instalar. Despues solo el
+    // admin los cambia desde el panel (o el usuario lo pide con una solicitud).
+    const previo = new sql.Request(transaction);
+    previo.input('computerName', sql.NVarChar, computerName);
+    const registrado = await previo.query(
+      'SELECT 1 FROM dbo.Equipos WHERE ComputerName = @computerName AND PersonalId IS NOT NULL'
+    );
+    if (registrado.recordset.length > 0) {
+      const error = new Error('El equipo ya esta registrado');
+      error.code = 'YA_REGISTRADO';
+      throw error;
+    }
+
     const faenaId = await getOrCreateFaenaId(transaction, faena);
     const areaId = await getOrCreateAreaId(transaction, area, faenaId);
     const personalId = await upsertPersonal(transaction, { rut, nombre, apellido, areaId, faenaId, turno });
@@ -507,6 +520,73 @@ async function upsertEquipoRegistro(config, { computerName, codigoActivo, rut, n
     await transaction.rollback();
     throw err;
   }
+}
+
+// Las solicitudes que manda la app empiezan con este texto: asi se sabe de
+// que equipo es cada una sin agregar columnas a la tabla del panel.
+const prefijoSolicitud = (computerName) => `[App] Equipo ${computerName} ·`;
+
+/**
+ * Datos actuales del equipo y su responsable (los que ve el usuario en la
+ * ventana de solicitud) y la fecha de su solicitud pendiente, si tiene una.
+ * null si el equipo no existe.
+ */
+async function getDatosEquipo(config, computerName) {
+  const pool = await getPool(config);
+  const result = await pool.request()
+    .input('computerName', sql.NVarChar, computerName)
+    .input('prefijo', sql.NVarChar, prefijoSolicitud(computerName))
+    .query(`
+      SELECT
+        e.CodigoActivo AS codigoActivo, p.Rut AS rut, p.Nombre AS nombre, p.Apellido AS apellido,
+        p.Correo AS correo, a.Nombre AS area, f.Nombre AS faena, t.Nombre AS turno,
+        (SELECT TOP 1 s.CreadoEn FROM dbo.DataSubjectRequests s
+         WHERE LEFT(s.Detalle, LEN(@prefijo)) = @prefijo AND s.Estado IN ('pendiente', 'en_proceso')
+         ORDER BY s.CreadoEn DESC) AS solicitudPendiente
+      FROM dbo.Equipos e
+      LEFT JOIN dbo.Personal p ON p.Id = e.PersonalId
+      LEFT JOIN dbo.Areas a ON a.Id = p.AreaId
+      LEFT JOIN dbo.Faenas f ON f.Id = p.FaenaId
+      LEFT JOIN dbo.Turnos t ON t.Id = p.TurnoId
+      WHERE e.ComputerName = @computerName
+    `);
+  return result.recordset[0] || null;
+}
+
+const NOMBRES_CAMBIO = { area: 'Área', turno: 'Turno', nombre: 'Nombre', apellido: 'Apellido' };
+
+/**
+ * Solicitud de cambio de datos desde la app: queda en la misma tabla que las
+ * solicitudes del panel (tipo rectificacion), a nombre de la persona del
+ * equipo. Un equipo no puede tener dos pendientes a la vez.
+ */
+async function crearSolicitudCambio(config, { computerName, correo, cambios, motivo }) {
+  const actual = await getDatosEquipo(config, computerName);
+  if (!actual || !actual.nombre) {
+    const error = new Error('El equipo no esta registrado');
+    error.code = 'SIN_REGISTRO';
+    throw error;
+  }
+  if (actual.solicitudPendiente) {
+    const error = new Error('El equipo ya tiene una solicitud pendiente');
+    error.code = 'SOLICITUD_PENDIENTE';
+    throw error;
+  }
+
+  const lineas = Object.entries(cambios).map(
+    ([campo, valor]) => `${NOMBRES_CAMBIO[campo]}: ${actual[campo] || '(sin dato)'} → ${valor}`
+  );
+  const detalle = `${prefijoSolicitud(computerName)} ${lineas.join(' · ')} · Motivo: ${motivo}`;
+
+  const pool = await getPool(config);
+  await pool.request()
+    .input('nombre', sql.NVarChar, `${actual.nombre} ${actual.apellido || ''}`.trim())
+    .input('correo', sql.NVarChar, correo)
+    .input('detalle', sql.NVarChar, detalle)
+    .query(`
+      INSERT INTO dbo.DataSubjectRequests (SolicitanteNombre, SolicitanteEmail, TipoSolicitud, Detalle)
+      VALUES (@nombre, @correo, 'rectificacion', @detalle)
+    `);
 }
 
 /**
@@ -746,4 +826,7 @@ async function getTurnos(config) {
   return result.recordset;
 }
 
-module.exports = { insertRecords, upsertEquipoRegistro, getEquiposConUltimaUbicacion, getAreas, getTurnos, pingDb };
+module.exports = {
+  insertRecords, upsertEquipoRegistro, getDatosEquipo, crearSolicitudCambio,
+  getEquiposConUltimaUbicacion, getAreas, getTurnos, pingDb,
+};
